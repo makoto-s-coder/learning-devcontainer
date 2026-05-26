@@ -1,0 +1,17 @@
+{
+  "name": "03 Compose (Python + PostgreSQL + Redis)",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspace",
+  "postCreateCommand": "pip install --user psycopg2-binary redis && echo 'DB connection: postgres://postgres:postgres@db:5432/app' && echo 'Redis connection: redis://cache:6379'",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "ms-azuretools.vscode-docker"
+      ]
+    }
+  },
+  "remoteUser": "vscode"
+}

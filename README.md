@@ -1,26 +1,42 @@
-# learning-devcontainer
+# Dev Container とは
 
-> 📚 Dev Container (開発コンテナ) を体系的に学習するための個人リポジトリ
+**Dev Container（開発コンテナ）** は、開発に必要な環境 — 言語ランタイム、ツール、ライブラリ、エディタ拡張機能、環境変数など — を **コンテナ内に宣言的に定義** し、誰でも同じ環境で開発を始められるようにする仕組みである。
 
----
+`devcontainer/devcontainer.json`という設定ファイルで環境を記述する。
+VS Code の "Dev Containers" 拡張、GitHub Codespaces、JetBrains IDE、devcontainer CLI など、複数のツールがこの仕様をサポートしている。
 
-## 📦 Dev Container とは
+## 仕組み (VS Code とコンテナの関係)
 
-**Dev Container（開発コンテナ）** は、開発に必要な環境 — 言語ランタイム、ツール、ライブラリ、エディタ拡張機能、環境変数など — を **コンテナ内に宣言的に定義** し、誰でも同じ環境で開発を始められるようにする仕組みです。
+![Dev Container アーキテクチャ](./devcontainer-architecture.drawio.svg)
 
-[Development Containers Specification (containers.dev)](https://containers.dev/) によって標準化されており、`.devcontainer/devcontainer.json` という設定ファイルで環境を記述します。
-VS Code の "Dev Containers" 拡張、GitHub Codespaces、JetBrains IDE、`devcontainer` CLI など、複数のツールがこの仕様をサポートしています。
+UI 部分のみホストで動作し、**コードの実行・拡張機能・ターミナル・言語サーバーはすべてコンテナ内** で動作します。開発者から見ると「VS Code がコンテナの中で開いている」体験になる。
 
-### 主要な構成要素
+## 主要な構成要素
 
-| 要素 | 役割 |
-|------|------|
-| `devcontainer.json` | コンテナ環境の宣言ファイル (image / features / extensions / ports / commands など) |
-| Dockerfile / image | ベースとなるコンテナの定義 |
-| Features | 言語ランタイムやツールを宣言的に追加できる再利用可能な部品 |
-| Lifecycle scripts | コンテナ作成時・起動時に実行されるフック (`onCreateCommand`, `postCreateCommand` など) |
+Dev Container は **「`.devcontainer/` 配下のファイル群」** と **「`devcontainer.json` の中に書くプロパティ」** の 2 つのレイヤーで構成される。
 
-### 最小構成の例
+### `.devcontainer/` 配下のファイル
+
+| ファイル | 必須 / 任意 | 役割 |
+|---------|------------|------|
+| `devcontainer.json` | 必須 | コンテナ環境の宣言ファイル。すべての設定の起点 |
+| `Dockerfile` | 任意 | カスタムイメージをビルドするときに併置 |
+| `docker-compose.yml` | 任意 | 複数サービス構成にするときに併置 (app + db + cache など) |
+
+### `devcontainer.json` の主要プロパティ
+
+| プロパティ | 役割 |
+|-----------|------|
+| `name` | コンテナの表示名 |
+| `image` / `build` | ベースとなるコンテナの指定（どちらか一方を使う） |
+| `features` | 再利用可能な部品 (Features) でツール・ランタイムを追加 |
+| `customizations.vscode.extensions` | コンテナ内で有効にする VS Code 拡張 |
+| `customizations.vscode.settings` | コンテナ内で適用する VS Code 設定 |
+| `forwardPorts` / `portsAttributes` | コンテナのポートをホストに転送 |
+| `remoteUser` | コンテナ内で操作するユーザー (権限問題の回避に重要) |
+| `initializeCommand` / `onCreateCommand` / `postCreateCommand` / `postStartCommand` / `postAttachCommand` | ライフサイクルフック ([01-single/](./01-single/) で実演) |
+
+## 最小構成の例
 
 ```jsonc
 // .devcontainer/devcontainer.json
@@ -39,70 +55,121 @@ VS Code の "Dev Containers" 拡張、GitHub Codespaces、JetBrains IDE、`devco
 }
 ```
 
+## ディレクトリ構造のパターン
+
+### パターン 1: 最小構成（`devcontainer.json` のみ）
+
+```
+your-project/
+├── .devcontainer/
+│   └── devcontainer.json     # コンテナ環境の宣言ファイル
+├── src/
+└── README.md
+```
+
+### パターン 2: Dockerfile を併用する構成
+
+```
+your-project/
+├── .devcontainer/
+│   ├── devcontainer.json     # "build": { "dockerfile": "Dockerfile" } を指定
+│   └── Dockerfile            # カスタムイメージの定義
+├── src/
+└── README.md
+```
+
+### パターン 3: Docker Compose を併用する構成
+
+```
+your-project/
+├── .devcontainer/
+│   ├── devcontainer.json     # "dockerComposeFile": "docker-compose.yml" を指定
+│   ├── docker-compose.yml    # 複数サービスの定義 (app + db + redis など)
+│   └── Dockerfile            # 必要に応じて
+├── src/
+└── README.md
+```
+
+### パターン 4: 複数の Dev Container を持つ構成
+
+```
+your-project/
+├── .devcontainer/
+│   ├── frontend/
+│   │   └── devcontainer.json
+│   └── backend/
+│       └── devcontainer.json
+└── ...
+```
+
+> **補足**: `.devcontainer/devcontainer.json` の代わりに、プロジェクトルート直下に `.devcontainer.json` を 1 ファイルだけ置く形式もサポートされている。
+
 ---
 
-## 🛠 どんなときに使うのか
-
-以下のような状況で特に効果を発揮します。
+# 使用ユースケース
 
 1. **チーム開発で環境を統一したいとき**
-   「私のマシンでは動くんだけど…」問題を排除し、OS や個人設定の差異に依存しない開発環境を全員に提供できます。
+   「私のマシンでは動くんだけど…」問題を排除し、OS や個人設定の差異に依存しない開発環境を全員に提供できる。
 
 2. **新メンバーのオンボーディングを高速化したいとき**
-   README に長い環境構築手順を書かなくても、リポジトリをクローンして **"Reopen in Container"** するだけで開発を開始できます。
+   長い環境構築手順を書かなくても、クローン後に **"Reopen in Container"** するだけで開発を開始できる。
 
 3. **複数プロジェクトで異なる依存バージョンを扱うとき**
-   プロジェクトごとに Node.js 18 / Python 3.11 / PostgreSQL 14 などを完全に分離でき、ホスト OS を汚しません。
+   Node.js 18 / Python 3.11 / PostgreSQL 14 などを完全に分離でき、ホスト OS を汚さない。
 
 4. **GitHub Codespaces やリモート開発を活用したいとき**
-   同じ `devcontainer.json` がそのままクラウド開発環境としても動作します。ローカルとクラウドで設定を分ける必要がありません。
+   同じ `devcontainer.json` がクラウド開発環境としても動作する。
 
 5. **CI と開発環境を揃えたいとき**
-   CI と同じイメージを開発でも使うことで、「ローカルでは通るが CI で落ちる」を減らせます。
+   同じイメージを使うことで「ローカルでは通るが CI で落ちる」を減らせる。
 
 6. **新しい技術を安全に試したいとき**
-   ホスト環境を汚さずに、新しい言語/ツール/ライブラリを試行錯誤できます。
+   ホスト環境を汚さずに新しい言語/ツール/ライブラリを試行錯誤できる。
 
 ---
 
-## 🎯 なぜ学ぶべきか
+# 本リポジトリのサンプル
 
-- **業界標準になりつつある**
-  VS Code、GitHub Codespaces、JetBrains、GitPod など主要な開発ツールが Dev Container 仕様に対応しており、習得した知識が幅広く活きます。
+4 つのディレクトリ構造パターンに 1 対 1 で対応する動くサンプルを用意している。
 
-- **再現性は現代開発の基礎スキル**
-  コンテナ化された開発環境は、IaC やコンテナベースのデプロイと同じ思想です。Dev Container を理解することは、より大きな DevOps / プラットフォームエンジニアリングの考え方を身につけることに繋がります。
+| サンプル | 対応パターン | 学習ポイント |
+|---------|------------|------------|
+| [01-single/](./01-single/) | パターン 1 (`devcontainer.json` のみ) | image / features / postCreate / ポート転送 / VS Code 拡張を 1 ファイルで宣言 |
+| [02-dockerfile/](./02-dockerfile/) | パターン 2 (Dockerfile 併用) | カスタムイメージで `uv` / `ruff` を追加 |
+| [03-compose/](./03-compose/) | パターン 3 (Compose 併用) | app + PostgreSQL + Redis の連携 |
+| [04-multi/](./04-multi/) | パターン 4 (複数 Dev Container) | フロント (Node.js) / バックエンド (Python) を別環境で並行開発 |
 
-- **学習・実験コストが下がる**
-  新しい言語やフレームワークを試すたびに環境構築で消耗することがなくなります。「壊しても捨てればいい」環境は、学習のスピードを大きく上げます。
+各サンプルの動作確認手順は、それぞれのディレクトリ内 `README.md` を参照。
 
-- **OSS への貢献がしやすくなる**
-  Dev Container 対応の OSS リポジトリでは、複雑なセットアップなしに即座にビルド・テストが可能です。OSS 参加のハードルが下がります。
+## Dev Container に入る方法
 
-- **キャリア面での価値**
-  クラウド開発環境 (Codespaces, Gitpod, Coder など) は今後も重要性が増す領域であり、Dev Container はその入り口となる技術です。
+### 方法 1: VS Code GUI
 
----
+```bash
+code 01-single/   # 試したいサンプルのディレクトリだけを開く
+```
 
-## 🗺 学習ロードマップ
+VS Code 起動後、右下の通知から **"Reopen in Container"** をクリック。あるいはコマンドパレット (`Ctrl+Shift+P`) から:
 
-このリポジトリで段階的に扱う予定のトピック：
+- `Dev Containers: Reopen in Container` — 現在のフォルダを Dev Container で開き直す
+- `Dev Containers: Switch Container` — 別の Dev Container に切り替える (パターン 4 で利用)
 
-- [ ] **基礎編** — `devcontainer.json` の基本構造とフィールド
-- [ ] **Features** — 公式 / コミュニティ Features の使い方
-- [ ] **Dockerfile** — 独自イメージでカスタマイズ
-- [ ] **Docker Compose** — 複数コンテナ構成 (アプリ + DB など)
-- [ ] **Lifecycle hooks** — `postCreateCommand` などフックの使い分け
-- [ ] **GitHub Codespaces** — クラウド開発環境としての利用
-- [ ] **devcontainer CLI** — CI や自動化での利用
-- [ ] **実践** — 言語別 (Python / Node / Go) のテンプレート集
+### 方法 2: devcontainer CLI
 
----
+```bash
+npm install -g @devcontainers/cli
 
-## 🔗 参考リンク
+devcontainer up --workspace-folder ./01-single
+devcontainer exec --workspace-folder ./01-single bash
+```
 
-- [Development Containers — Official Specification](https://containers.dev/)
-- [VS Code: Developing inside a Container](https://code.visualstudio.com/docs/devcontainers/containers)
-- [GitHub Codespaces Docs](https://docs.github.com/codespaces)
-- [devcontainers/features (公式 Features リポジトリ)](https://github.com/devcontainers/features)
-- [devcontainers/templates (公式テンプレート集)](https://github.com/devcontainers/templates)
+CI で同じ環境を再現する用途にも使える。
+
+### 方法 3: GitHub Codespaces
+
+GitHub 上でリポジトリを開き、**Code → Codespaces → Create codespace** で起動。複数の `devcontainer.json` がある場合は選択ダイアログが出る。
+
+### 前提条件
+
+- VS Code 拡張: [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+- Docker (Docker Desktop もしくは WSL2 上の Docker Engine)
